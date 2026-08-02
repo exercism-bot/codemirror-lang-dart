@@ -1,0 +1,300 @@
+# Strings of every flavour
+
+var a = 'single';
+var b = "double";
+var c = '''
+  three lines
+''';
+var d = """also three""";
+var e = r'raw \n stays';
+var f = r"""raw and long""";
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  String(SqStart, SqContent, SqEnd)), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", String(DqStart, DqContent, DqEnd)),
+  ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  String(SqqStart, SqqContent, SqqEnd)), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", String(DqqStart, DqqContent, DqqEnd)),
+  ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=", RawString),
+  ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=", RawString),
+  ";"))
+
+# Interpolation
+
+var greeting = 'Hello, $name! You are ${age + 1} today.';
+var nested = "outer ${inner ? "yes" : "no"} end";
+var escaped = 'a \n b \u{1F600} c \$d';
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  String(SqStart, SqContent, TemplateVar, SqContent,
+  Interpolation(InterpolationOpen, BinaryExpression(Identifier, ArithOp("+"),
+  IntegerLiteral), "}"), SqContent, SqEnd)), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", String(DqStart, DqContent,
+  Interpolation(InterpolationOpen, TernaryExpression(Identifier, "?",
+  String(DqStart, DqContent, DqEnd), ":", String(DqStart, DqContent, DqEnd)),
+  "}"), DqContent, DqEnd)), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", String(SqStart, SqContent, Escape,
+  SqContent, Escape, SqContent, Escape, SqContent, SqEnd)), ";"))
+
+# Adjacent strings are one string
+
+var message =
+    'The first half '
+    'and the second.';
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  AdjacentStrings(String(SqStart, SqContent, SqEnd), String(SqStart,
+  SqContent, SqEnd))), ";"))
+
+# Numbers and symbols
+
+var i = 42;
+var big = 1_000_000;
+var hex = 0xDEADBEEF;
+var d1 = 1.5;
+var d2 = 1.5e-3;
+var s = #identifier;
+var op = #[]=;
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  IntegerLiteral), ";"), FieldDeclaration(Var, VariableDeclarator(Definition,
+  "=", IntegerLiteral), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", IntegerLiteral), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=", FloatLiteral),
+  ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  FloatLiteral), ";"), FieldDeclaration(Var, VariableDeclarator(Definition,
+  "=", SymbolLiteral), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", SymbolLiteral), ";"))
+
+# Collections and their control flow
+
+var list = <int>[1, 2, 3];
+var set = <String>{'a'};
+var map = <String, int>{'a': 1};
+var built = [
+  if (verbose) 'loud',
+  for (final x in xs) x * 2,
+  ...others,
+  ...?maybe,
+  ?nullable,
+];
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  ListLiteral(TypeArguments("<", TypeName, ">"), "[", IntegerLiteral, ",",
+  IntegerLiteral, ",", IntegerLiteral, "]")), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", SetOrMapLiteral(TypeArguments("<",
+  TypeName, ">"), "{", String(SqStart, SqContent, SqEnd), "}")), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  SetOrMapLiteral(TypeArguments("<", TypeName, ",", TypeName, ">"), "{",
+  MapEntry(String(SqStart, SqContent, SqEnd), ":", IntegerLiteral), "}")),
+  ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  ListLiteral("[", IfElement(if, "(", Identifier, ")", String(SqStart,
+  SqContent, SqEnd)), ",", ForElement(for, "(", final, Definition, in,
+  Identifier, ")", BinaryExpression(Identifier, ArithOp("*"),
+  IntegerLiteral)), ",", SpreadElement("...", Identifier), ",",
+  SpreadElement("...?", Identifier), ",", NullAwareElement("?", Identifier),
+  ",", "]")), ";"))
+
+# Records
+
+var positional = (1, 'a');
+var named = (x: 1, y: 2);
+var single = (1,);
+var mixed = (1, name: 'a');
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  RecordExpression("(", IntegerLiteral, ",", String(SqStart, SqContent,
+  SqEnd), ")")), ";"), FieldDeclaration(Var, VariableDeclarator(Definition,
+  "=", RecordExpression("(", NamedElement(ArgumentName, ":", IntegerLiteral),
+  ",", NamedElement(ArgumentName, ":", IntegerLiteral), ")")), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  RecordExpression("(", IntegerLiteral, ",", ")")), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  RecordExpression("(", IntegerLiteral, ",", NamedElement(ArgumentName, ":",
+  String(SqStart, SqContent, SqEnd)), ")")), ";"))
+
+# Cascades
+
+var built = StringBuffer()
+  ..write('a')
+  ..write('b')
+  ..[0] = 1;
+var safe = maybe?..clear();
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  AssignmentExpression(CascadeIndex(Invocation(CascadeAccess(Invocation(CascadeAccess(Invocation(TypeName,
+  ArgumentList("(", ")")), "..", PropertyName), ArgumentList("(",
+  Argument(String(SqStart, SqContent, SqEnd)), ")")), "..", PropertyName),
+  ArgumentList("(", Argument(String(SqStart, SqContent, SqEnd)), ")")), "..",
+  "[", IntegerLiteral, "]"), "=", IntegerLiteral)), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  Invocation(CascadeAccess(Identifier, "?..", PropertyName), ArgumentList("(",
+  ")"))), ";"))
+
+# Null-aware operators
+
+var v = a?.b?.c ?? fallback;
+var w = list?[0];
+var x = value!;
+var y = value!.length;
+
+void update() {
+  a ??= 1;
+}
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  BinaryExpression(ConditionalAccess(ConditionalAccess(Identifier, "?.",
+  PropertyName), "?.", PropertyName), LogicOp("??"), Identifier)), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  ConditionalIndex(Identifier, "?[", IntegerLiteral, "]")), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  NullAssert(Identifier, LogicOp("!"))), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", MemberAccess(NullAssert(Identifier,
+  LogicOp("!")), ".", PropertyName)), ";"), FunctionDeclaration(VoidType,
+  Definition, ParameterList("(", ")"), Block("{",
+  ExpressionStatement(AssignmentExpression(Identifier, AssignOp,
+  IntegerLiteral), ";"), "}")))
+
+# Calls, generics and constructors
+
+var r1 = identity<int>(1);
+var r2 = Future<void>.delayed(Duration.zero);
+var r3 = const Point(1, 2);
+var r4 = new Point.origin();
+var r5 = list.whereType<File>().toList();
+var r6 = f(a, name: b);
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  Invocation(GenericName(Identifier, TypeArguments("<", TypeName, ">")),
+  ArgumentList("(", Argument(IntegerLiteral), ")"))), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  Invocation(MemberAccess(GenericName(TypeName, TypeArguments("<", VoidType,
+  ">")), ".", PropertyName), ArgumentList("(", Argument(MemberAccess(TypeName,
+  ".", PropertyName)), ")"))), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", InstanceCreation(const, TypeName,
+  ArgumentList("(", Argument(IntegerLiteral), ",", Argument(IntegerLiteral),
+  ")"))), ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  InstanceCreation(new, ScopedTypeName(TypeName, ".", TypeName),
+  ArgumentList("(", ")"))), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=",
+  Invocation(MemberAccess(Invocation(MemberAccess(Identifier, ".",
+  GenericMemberName(PropertyName, TypeArguments("<", TypeName, ">"))),
+  ArgumentList("(", ")")), ".", PropertyName), ArgumentList("(", ")"))), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  Invocation(Identifier, ArgumentList("(", Argument(Identifier), ",",
+  Argument(ArgumentName, ":", Identifier), ")"))), ";"))
+
+# Lambdas and the one that calls itself
+
+var add = (int a, int b) => a + b;
+var run = () { return 1; }();
+var typed = <T>(T x) => x;
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  FunctionExpression(ParameterList("(", Parameter(TypeName, Definition), ",",
+  Parameter(TypeName, Definition), ")"), ArrowBody("=>",
+  BinaryExpression(Identifier, ArithOp("+"), Identifier)))), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  Invocation(FunctionExpression(ParameterList("(", ")"), Block("{",
+  ReturnStatement(return, IntegerLiteral, ";"), "}")), ArgumentList("(",
+  ")"))), ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  FunctionExpression(TypeParameters("<", TypeParameter(Definition), ">"),
+  ParameterList("(", Parameter(TypeName, Definition), ")"), ArrowBody("=>",
+  Identifier))), ";"))
+
+# Operators
+
+var n = a + b * c - d ~/ e % f;
+var s = a << 2 | b >> 1 & c ^ ~d;
+var t = a < b && c >= d || !e;
+var u = a == b ? c : d;
+var v = a is String;
+var w = a is! String;
+var x = a as String;
+var y = -a;
+var z = a++ + --b;
+
+==>
+
+SourceFile(FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  BinaryExpression(BinaryExpression(Identifier, ArithOp("+"),
+  BinaryExpression(Identifier, ArithOp("*"), Identifier)), ArithOp("-"),
+  BinaryExpression(BinaryExpression(Identifier, ArithOp("~/"), Identifier),
+  ArithOp("%"), Identifier))), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=",
+  BinaryExpression(BinaryExpression(Identifier, BitOp("<<"), IntegerLiteral),
+  BitOp("|"), BinaryExpression(BinaryExpression(BinaryExpression(Identifier,
+  BitOp(">", ">"), IntegerLiteral), BitOp("&"), Identifier), BitOp("^"),
+  UnaryExpression(BitOp("~"), Identifier)))), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=",
+  BinaryExpression(BinaryExpression(BinaryExpression(Identifier,
+  CompareOp("<"), Identifier), LogicOp("&&"), BinaryExpression(Identifier,
+  CompareOp(">="), Identifier)), LogicOp("||"), UnaryExpression(LogicOp("!"),
+  Identifier))), ";"), FieldDeclaration(Var, VariableDeclarator(Definition,
+  "=", TernaryExpression(BinaryExpression(Identifier, CompareOp("=="),
+  Identifier), "?", Identifier, ":", Identifier)), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", IsExpression(Identifier, is, TypeName)),
+  ";"), FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  IsExpression(Identifier, is, LogicOp("!"), TypeName)), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=",
+  AsExpression(Identifier, as, TypeName)), ";"), FieldDeclaration(Var,
+  VariableDeclarator(Definition, "=", UnaryExpression(ArithOp("-"),
+  Identifier)), ";"), FieldDeclaration(Var, VariableDeclarator(Definition,
+  "=", BinaryExpression(PostfixExpression(Identifier, UpdateOp), ArithOp("+"),
+  UnaryExpression(UpdateOp, Identifier))), ";"))
+
+# await and throw as expressions
+
+Future<void> f() async {
+  var v = await fetch();
+  await for (final x in stream) { }
+  return x ?? throw StateError('none');
+}
+
+==>
+
+SourceFile(FunctionDeclaration(GenericType(TypeName, TypeArguments("<",
+  VoidType, ">")), Definition, ParameterList("(", ")"), async, Block("{",
+  LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+  AwaitExpression(await, Invocation(Identifier, ArgumentList("(", ")")))),
+  ";"), ForStatement(await, for, "(", final, Definition, in, Identifier, ")",
+  Block("{", "}")), ReturnStatement(return, BinaryExpression(Identifier,
+  LogicOp("??"), ThrowExpression(throw, Invocation(TypeName, ArgumentList("(",
+  Argument(String(SqStart, SqContent, SqEnd)), ")")))), ";"), "}")))
+
+# Dot shorthands
+
+Widget w = .icon(size: 8);
+const Platform p = .macos;
+var made = .new(1);
+
+==>
+
+SourceFile(FieldDeclaration(TypeName, VariableDeclarator(Definition, "=",
+  DotShorthand(".", PropertyName, ArgumentList("(", Argument(ArgumentName,
+  ":", IntegerLiteral), ")"))), ";"),
+  FieldDeclaration(Modifiers(Modifier(const)), TypeName,
+  VariableDeclarator(Definition, "=", DotShorthand(".", PropertyName)), ";"),
+  FieldDeclaration(Var, VariableDeclarator(Definition, "=", DotShorthand(".",
+  new, ArgumentList("(", Argument(IntegerLiteral), ")"))), ";"))
+

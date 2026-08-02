@@ -1,0 +1,158 @@
+# Blocks, branches and loops
+
+void f() {
+  if (a) {
+    g();
+  } else if (b) {
+    h();
+  } else {
+    i();
+  }
+
+  for (var i = 0; i < 10; i++) { }
+  for (final x in xs) { }
+  while (a) { }
+  do { } while (a);
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", IfStatement(if, "(", Identifier, ")", Block("{",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";"),
+  "}"), else, IfStatement(if, "(", Identifier, ")", Block("{",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";"),
+  "}"), else, Block("{", ExpressionStatement(Invocation(Identifier,
+  ArgumentList("(", ")")), ";"), "}"))), ForStatement(for, "(", Var,
+  VariableDeclarator(Definition, "=", IntegerLiteral), ";",
+  BinaryExpression(Identifier, CompareOp("<"), IntegerLiteral), ";",
+  PostfixExpression(Identifier, UpdateOp), ")", Block("{", "}")),
+  ForStatement(for, "(", final, Definition, in, Identifier, ")", Block("{",
+  "}")), WhileStatement(while, "(", Identifier, ")", Block("{", "}")),
+  DoStatement(do, Block("{", "}"), while, "(", Identifier, ")", ";"), "}")))
+
+# Labels, breaks and continues
+
+void f() {
+  outer:
+  for (final x in xs) {
+    if (x) continue outer;
+    if (!x) break outer;
+  }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", LabeledStatement(Label, ":", ForStatement(for, "(", final,
+  Definition, in, Identifier, ")", Block("{", IfStatement(if, "(", Identifier,
+  ")", ContinueStatement(continue, Label, ";")), IfStatement(if, "(",
+  UnaryExpression(LogicOp("!"), Identifier), ")", BreakStatement(break, Label,
+  ";")), "}"))), "}")))
+
+# try, on, catch and finally
+
+void f() {
+  try {
+    risky();
+  } on FormatException catch (e, stackTrace) {
+    report(e, stackTrace);
+  } on StateError {
+    give_up();
+  } catch (e) {
+    rethrow;
+  } finally {
+    close();
+  }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", TryStatement(try, Block("{",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";"),
+  "}"), OnCatch(on, TypeName, CatchParameters(catch, "(", Definition, ",",
+  Definition, ")"), Block("{", ExpressionStatement(Invocation(Identifier,
+  ArgumentList("(", Argument(Identifier), ",", Argument(Identifier), ")")),
+  ";"), "}")), OnCatch(on, TypeName, Block("{",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";"),
+  "}")), CatchClause(CatchParameters(catch, "(", Definition, ")"), Block("{",
+  ExpressionStatement(rethrow, ";"), "}")), FinallyClause(finally, Block("{",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";"),
+  "}"))), "}")))
+
+# Assertions and returns
+
+void f(int n) {
+  assert(n > 0);
+  assert(n > 0, 'n must be positive');
+  if (n == 0) return;
+  return;
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(",
+  Parameter(TypeName, Definition), ")"), Block("{",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(",
+  Argument(BinaryExpression(Identifier, CompareOp(">"), IntegerLiteral)),
+  ")")), ";"), ExpressionStatement(Invocation(Identifier, ArgumentList("(",
+  Argument(BinaryExpression(Identifier, CompareOp(">"), IntegerLiteral)), ",",
+  Argument(String(SqStart, SqContent, SqEnd)), ")")), ";"), IfStatement(if,
+  "(", BinaryExpression(Identifier, CompareOp("=="), IntegerLiteral), ")",
+  ReturnStatement(return, ";")), ReturnStatement(return, ";"), "}")))
+
+# A switch statement
+
+void f() {
+  switch (mode) {
+    case Mode.drag:
+    case Mode.armed:
+      start();
+      break;
+    default:
+      stop();
+  }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", SwitchExpression(switch, "(", Identifier, ")", SwitchBlock("{",
+  SwitchCase(case, ConstantPattern(ConstantRef(TypeName, ".", PropertyName)),
+  ":"), SwitchCase(case, ConstantPattern(ConstantRef(TypeName, ".",
+  PropertyName)), ":", ExpressionStatement(Invocation(Identifier,
+  ArgumentList("(", ")")), ";"), BreakStatement(break, ";")),
+  SwitchDefault(default, ":", ExpressionStatement(Invocation(Identifier,
+  ArgumentList("(", ")")), ";")), "}")), "}")))
+
+# Local declarations and local functions
+
+void f() {
+  var a = 1;
+  final b = 2;
+  const c = 3;
+  late final int d;
+  int e = 4, g = 5;
+
+  int double(int x) => x * 2;
+  void nested() { }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+  IntegerLiteral), ";"), LocalDeclaration(Modifiers(Modifier(final)),
+  VariableDeclarator(Definition, "=", IntegerLiteral), ";"),
+  LocalDeclaration(Modifiers(Modifier(const)), VariableDeclarator(Definition,
+  "=", IntegerLiteral), ";"), LocalDeclaration(Modifiers(Modifier(late),
+  Modifier(final)), TypeName, VariableDeclarator(Definition), ";"),
+  LocalDeclaration(TypeName, VariableDeclarator(Definition, "=",
+  IntegerLiteral), ",", VariableDeclarator(Definition, "=", IntegerLiteral),
+  ";"), LocalFunction(TypeName, Definition, ParameterList("(",
+  Parameter(TypeName, Definition), ")"), ArrowBody("=>",
+  BinaryExpression(Identifier, ArithOp("*"), IntegerLiteral)), ";"),
+  LocalFunction(VoidType, Definition, ParameterList("(", ")"), Block("{",
+  "}")), "}")))
+

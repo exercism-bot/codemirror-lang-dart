@@ -1,0 +1,241 @@
+# A library with directives
+
+library greeting;
+
+import 'dart:math' show max;
+import 'package:flutter/material.dart' as m hide Colors;
+export 'src/api.dart';
+part 'greeting.g.dart';
+
+==>
+
+SourceFile(LibraryDirective(library, Identifier, ";"), ImportDirective(import,
+  String(SqStart, SqContent, SqEnd), ShowCombinator(show, Identifier), ";"),
+  ImportDirective(import, String(SqStart, SqContent, SqEnd), as, Definition,
+  HideCombinator(hide, TypeName), ";"), ExportDirective(export,
+  String(SqStart, SqContent, SqEnd), ";"), PartDirective(part, String(SqStart,
+  SqContent, SqEnd), ";"))
+
+# A conditional import
+
+import 'stub.dart' if (dart.library.io) 'io.dart' if (dart.library.js) 'web.dart';
+
+==>
+
+SourceFile(ImportDirective(import, String(SqStart, SqContent, SqEnd),
+  Configuration(if, "(", Identifier, ".", Identifier, ".", Identifier, ")",
+  String(SqStart, SqContent, SqEnd)), Configuration(if, "(", Identifier, ".",
+  Identifier, ".", Identifier, ")", String(SqStart, SqContent, SqEnd)), ";"))
+
+# A class with a constructor and a method
+
+class Greeter extends Base with Logging implements Speaker {
+  final String name;
+  int _count = 0;
+
+  Greeter(this.name, {int start = 0}) : _count = start;
+
+  String greet() => 'Hello, $name!';
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, ExtendsClause(extends,
+  TypeName), MixinClause(with, TypeName), InterfaceClause(implements,
+  TypeName), ClassBody("{", FieldDeclaration(Modifiers(Modifier(final)),
+  TypeName, VariableDeclarator(Definition), ";"), FieldDeclaration(TypeName,
+  VariableDeclarator(Definition, "=", IntegerLiteral), ";"),
+  FunctionDeclaration(Definition, ParameterList("(",
+  Parameter(FieldFormal(this, ".", Definition)), ",", NamedParameters("{",
+  Parameter(TypeName, Definition, DefaultValue("=", IntegerLiteral)), "}"),
+  ")"), ConstructorInitializers(":", FieldInitializer(Definition, "=",
+  Identifier)), ";"), FunctionDeclaration(TypeName, Definition,
+  ParameterList("(", ")"), ArrowBody("=>", String(SqStart, SqContent,
+  TemplateVar, SqContent, SqEnd)), ";"), "}")))
+
+# Constructors of every kind
+
+class Point {
+  const Point(this.x, this.y);
+  Point.origin() : this(0, 0);
+  factory Point.parse(String s) = _ParsedPoint;
+  external Point.native();
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, ClassBody("{",
+  FunctionDeclaration(Modifiers(Modifier(const)), Definition,
+  ParameterList("(", Parameter(FieldFormal(this, ".", Definition)), ",",
+  Parameter(FieldFormal(this, ".", Definition)), ")"), ";"),
+  FunctionDeclaration(ConstructorName(Definition, ".", Definition),
+  ParameterList("(", ")"), ConstructorInitializers(":", ThisInvocation(this,
+  ArgumentList("(", Argument(IntegerLiteral), ",", Argument(IntegerLiteral),
+  ")"))), ";"), FunctionDeclaration(Modifiers(Modifier(factory)),
+  ConstructorName(Definition, ".", Definition), ParameterList("(",
+  Parameter(TypeName, Definition), ")"), RedirectBody("=", TypeName), ";"),
+  FunctionDeclaration(Modifiers(Modifier(external)),
+  ConstructorName(Definition, ".", Definition), ParameterList("(", ")"), ";"),
+  "}")))
+
+# Getters, setters and operators
+
+class Vector {
+  double get length => 0;
+  set length(double value) { }
+  Vector operator +(Vector other) => this;
+  double operator [](int i) => 0;
+  void operator []=(int i, double v) { }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, ClassBody("{",
+  GetterDeclaration(TypeName, get, Definition, ArrowBody("=>",
+  IntegerLiteral), ";"), SetterDeclaration(set, Definition, ParameterList("(",
+  Parameter(TypeName, Definition), ")"), Block("{", "}")),
+  OperatorDeclaration(TypeName, operator, ArithOp("+"), ParameterList("(",
+  Parameter(TypeName, Definition), ")"), ArrowBody("=>", this), ";"),
+  OperatorDeclaration(TypeName, operator, IndexOperator("[", "]"),
+  ParameterList("(", Parameter(TypeName, Definition), ")"), ArrowBody("=>",
+  IntegerLiteral), ";"), OperatorDeclaration(VoidType, operator,
+  IndexOperator("[", "]", "="), ParameterList("(", Parameter(TypeName,
+  Definition), ",", Parameter(TypeName, Definition), ")"), Block("{", "}")),
+  "}")))
+
+# An enhanced enum
+
+enum Planet implements Comparable<Planet> {
+  mercury(3.3e23),
+  venus(4.87e24);
+
+  const Planet(this.mass);
+  final double mass;
+}
+
+==>
+
+SourceFile(EnumDeclaration(enum, Definition, InterfaceClause(implements,
+  GenericType(TypeName, TypeArguments("<", TypeName, ">"))), EnumBody("{",
+  EnumConstant(Definition, ArgumentList("(", Argument(FloatLiteral), ")")),
+  ",", EnumConstant(Definition, ArgumentList("(", Argument(FloatLiteral),
+  ")")), ";", FunctionDeclaration(Modifiers(Modifier(const)), Definition,
+  ParameterList("(", Parameter(FieldFormal(this, ".", Definition)), ")"),
+  ";"), FieldDeclaration(Modifiers(Modifier(final)), TypeName,
+  VariableDeclarator(Definition), ";"), "}")))
+
+# A mixin, an extension and an extension type
+
+mixin Walker on Animal implements Mover {
+  void walk() { }
+}
+
+extension StringX on String {
+  String get shouted => toUpperCase();
+}
+
+extension type const Meters._(int value) implements num { }
+
+==>
+
+SourceFile(MixinDeclaration(mixin, Definition, OnClause(on, TypeName),
+  InterfaceClause(implements, TypeName), ClassBody("{",
+  FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", "}")), "}")), ExtensionDeclaration(extension, Definition,
+  ExtensionOn(on, TypeName), ClassBody("{", GetterDeclaration(TypeName, get,
+  Definition, ArrowBody("=>", Invocation(Identifier, ArgumentList("(", ")"))),
+  ";"), "}")), ExtensionTypeDeclaration(extension, type, const, Definition,
+  Representation(".", Definition, "(", TypeName, Definition, ")"),
+  InterfaceClause(implements, TypeName), ClassBody("{", "}")))
+
+# Typedefs both ways
+
+typedef Handler = void Function(Event e);
+typedef IntList = List<int>;
+typedef void OldHandler(Event e);
+
+==>
+
+SourceFile(TypedefDeclaration(typedef, Definition, "=", FunctionType(VoidType,
+  FunctionKeyword, ParameterList("(", Parameter(TypeName, Definition), ")")),
+  ";"), TypedefDeclaration(typedef, Definition, "=", GenericType(TypeName,
+  TypeArguments("<", TypeName, ">")), ";"), TypedefDeclaration(typedef,
+  VoidType, Definition, ParameterList("(", Parameter(TypeName, Definition),
+  ")"), ";"))
+
+# Generics with bounds
+
+class Cache<K extends Object, V> {
+  V? get(K key) => null;
+}
+
+T identity<T>(T value) => value;
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, TypeParameters("<",
+  TypeParameter(Definition, extends, TypeName), ",",
+  TypeParameter(Definition), ">"), ClassBody("{",
+  FunctionDeclaration(NullableType(TypeName, TypeQuest), Definition,
+  ParameterList("(", Parameter(TypeName, Definition), ")"), ArrowBody("=>",
+  null), ";"), "}")), FunctionDeclaration(TypeName, Definition,
+  TypeParameters("<", TypeParameter(Definition), ">"), ParameterList("(",
+  Parameter(TypeName, Definition), ")"), ArrowBody("=>", Identifier), ";"))
+
+# Function types and record types
+
+void Function(int)? callback;
+(int, String) pair() => (1, 'a');
+({int width, int height}) size() => (width: 1, height: 2);
+
+==>
+
+SourceFile(FieldDeclaration(NullableType(FunctionType(VoidType,
+  FunctionKeyword, ParameterList("(", Parameter(Definition), ")")),
+  TypeQuest), VariableDeclarator(Definition), ";"),
+  FunctionDeclaration(RecordType("(", TypeName, ",", TypeName, ")"),
+  Definition, ParameterList("(", ")"), ArrowBody("=>", RecordExpression("(",
+  IntegerLiteral, ",", String(SqStart, SqContent, SqEnd), ")")), ";"),
+  FunctionDeclaration(RecordType("(", NamedRecordFields("{", TypeName,
+  Definition, ",", TypeName, Definition, "}"), ")"), Definition,
+  ParameterList("(", ")"), ArrowBody("=>", RecordExpression("(",
+  NamedElement(ArgumentName, ":", IntegerLiteral), ",",
+  NamedElement(ArgumentName, ":", IntegerLiteral), ")")), ";"))
+
+# Metadata
+
+@immutable
+class Frozen {
+  @Deprecated('use other')
+  @JsonKey(name: 'a')
+  final int old = 0;
+}
+
+==>
+
+SourceFile(ClassDeclaration(Modifiers(Metadata("@", AnnotationName)), class,
+  Definition, ClassBody("{", FieldDeclaration(Modifiers(Metadata("@",
+  AnnotationName, ArgumentList("(", Argument(String(SqStart, SqContent,
+  SqEnd)), ")")), Metadata("@", AnnotationName, ArgumentList("(",
+  Argument(ArgumentName, ":", String(SqStart, SqContent, SqEnd)), ")")),
+  Modifier(final)), TypeName, VariableDeclarator(Definition, "=",
+  IntegerLiteral), ";"), "}")))
+
+# Async and generators
+
+Future<int> fetch() async => 1;
+Stream<int> count() async* { yield 1; }
+Iterable<int> range() sync* { yield* other(); }
+
+==>
+
+SourceFile(FunctionDeclaration(GenericType(TypeName, TypeArguments("<",
+  TypeName, ">")), Definition, ParameterList("(", ")"), async, ArrowBody("=>",
+  IntegerLiteral), ";"), FunctionDeclaration(GenericType(TypeName,
+  TypeArguments("<", TypeName, ">")), Definition, ParameterList("(", ")"),
+  async, Star("*"), Block("{", YieldStatement(yield, IntegerLiteral, ";"),
+  "}")), FunctionDeclaration(GenericType(TypeName, TypeArguments("<",
+  TypeName, ">")), Definition, ParameterList("(", ")"), sync, Star("*"),
+  Block("{", ExpressionStatement(BinaryExpression(Identifier, ArithOp("*"),
+  Invocation(Identifier, ArgumentList("(", ")"))), ";"), "}")))
+

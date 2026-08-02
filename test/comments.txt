@@ -1,0 +1,18 @@
+# Comments of every kind
+
+#!/usr/bin/env dart
+
+// an ordinary note
+/// documentation
+//// a rule drawn across the file
+/* a block */
+/** documented block */
+/* outer /* inner */ still outer */
+void main() { }
+
+==>
+
+SourceFile(Shebang, LineComment, DocComment, LineComment, BlockComment,
+  DocComment, BlockComment, FunctionDeclaration(VoidType, Definition,
+  ParameterList("(", ")"), Block("{", "}")))
+

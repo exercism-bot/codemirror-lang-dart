@@ -1,0 +1,1074 @@
+// Dart grammar for the Lezer parser system.
+//
+// Written against Dart 3, which is the language as people write it today: sound
+// null safety, patterns and switch expressions, records, sealed hierarchies,
+// extension types, and the cascades and trailing commas that Flutter's widget
+// trees are built out of.
+//
+// Four things about Dart cannot be settled by a grammar, and they are what
+// tokens.ts is for.
+//
+// **A `?` makes a type nullable or opens a conditional.** `e as String?` and
+// `e is String ? a : b` disagree about one character, and nothing at the
+// character settles it. Lezer weighs a shift against a reduce by precedence
+// rather than by trying both, because the two readings do not cover the same
+// span and so are not the kind of ambiguity a conflict marker can hold open;
+// whichever way the precedence goes, half the language breaks. The tokenizer
+// answers it instead, by looking further along the line than the parser does.
+//
+// **A string is eight different languages.** The quote may be single or double,
+// the delimiter one character or three, and an `r` in front turns every escape
+// back into an ordinary character. Which of the eight is being read decides what
+// ends the string and whether `$` opens a hole holding an expression, and none
+// of it can be read off the character at the cursor. The tokenizer cuts each
+// flavour into a start, its content, its holes and an end, and the grammar
+// parses the expressions between the pieces.
+//
+// **Block comments nest.** `/* /* */ */` is one comment in Dart and two in most
+// other languages, and counting is not something a regular token can do. A
+// second star opens documentation, which `dart doc` reads and a theme shows
+// differently from the note somebody left about a workaround.
+//
+// **A raw string opens with a letter.** `r'a'` begins with something every other
+// tokenizer in the file is happy to call an identifier, so it has to be claimed
+// before the grammar's own tokenizer is asked.
+//
+// Five decisions about the tree are worth saying out loud.
+//
+// **Casing decides what is a type.** `Foo bar` is a declaration and `foo.bar` is
+// a member access, and after one identifier no amount of lookahead separates
+// them, so the parser follows the convention every Dart codebase keeps: a word
+// that starts with a capital is read as a type first and an ordinary name
+// second, and a word that starts with a lower case letter the other way round.
+// Both readings stay alive and the one that fits wins. This is @lezer/java's
+// trick. Dart writes a private name with a leading underscore and generated code
+// writes one with a dollar, so the letter that decides is the first one that is
+// a letter: `_MyWidgetState` and `_$FooImpl` are types.
+//
+// **A cascade is a member access.** `a..b()..c = 1` binds looser than anything
+// else in the real language, but a highlighter has no use for the difference,
+// and reading `..` at the precedence of `.` costs no level, no conflict and no
+// lookahead. The tree says `(a..b)()` where Dart says `a..(b())`; every token in
+// it is still coloured by what it is.
+//
+// **A declaration carries a type or a modifier, never neither.** Dart writes
+// `final x = 1;` with no type and `int x = 1;` with no modifier, so both parts
+// have to be optional, and a rule with both left out would match the `x = 1;`
+// that is an assignment. Each of the three declaration rules is therefore
+// written twice, once from the modifiers and once from the type.
+//
+// **`new` is gone but not forbidden.** Dart 2 made the keyword optional and
+// nobody writes it, so a bare `Foo()` is read as an ordinary call. The casing
+// convention is what colours it as a constructor.
+//
+// **A switch is one rule.** The statement and the expression open with the same
+// five tokens, and reading them as two rules would put a pattern and an
+// expression in front of the parser at every switch in the file. They are
+// written as one rule with two bodies, told apart by the token after the brace.
+
+@precedence {
+  scope @left,
+  typeArgs,
+  nullable,
+  typeFunction @right,
+
+  patPostfix,
+  patCast @left,
+  patAnd @left,
+  patOr @left,
+
+  member @left,
+  call,
+  postfix,
+  prefix @right,
+  times @left,
+  plus @left,
+  shift @left,
+  bitAnd @left,
+  bitXor @left,
+  bitOr @left,
+  relational @left,
+  equality @left,
+  and @left,
+  or @left,
+  ifNull @right,
+  ternary @right,
+  assign @right,
+  arrow @right,
+  else @right,
+  statement
+}
+
+@top SourceFile { Shebang? topLevel* }
+
+@skip { whitespace | LineComment | BlockComment | DocComment }
+
+topLevel { directive | declaration | ";" }
+
+// ── Directives ────────────────────────────────────────────────────────────────
+
+directive {
+  LibraryDirective |
+  ImportDirective |
+  ExportDirective |
+  PartDirective |
+  PartOfDirective
+}
+
+LibraryDirective { Modifiers? ckw<"library"> dottedName? ";" }
+
+// `import 'a.dart' if (dart.library.io) 'b.dart' deferred as x show y hide z;`
+ImportDirective {
+  Modifiers? ckw<"import"> configurableUri (ckw<"deferred">? kw<"as"> Definition)?
+  combinator* ";"
+}
+
+ExportDirective { Modifiers? ckw<"export"> configurableUri combinator* ";" }
+
+PartDirective { Modifiers? ckw<"part"> configurableUri ";" }
+
+// A part names its library by URI now and named it by identifier before, and
+// old code that still does is not worth failing over.
+PartOfDirective { Modifiers? ckw<"part"> ckw<"of"> (dottedName | stringLiteral) ";" }
+
+configurableUri { stringLiteral Configuration* }
+
+// The `if` that picks a different file on the web than on the VM, which is how
+// one package ships two implementations of the same import.
+Configuration {
+  kw<"if"> "(" dottedName (CompareOp<"=="> stringLiteral)? ")" stringLiteral
+}
+
+combinator { ShowCombinator | HideCombinator }
+
+ShowCombinator { ckw<"show"> anyName ("," anyName)* }
+
+HideCombinator { ckw<"hide"> anyName ("," anyName)* }
+
+dottedName { anyName (!scope "." anyName)* }
+
+// ── Metadata and modifiers ────────────────────────────────────────────────────
+
+// Written as one rule that has to be there rather than a list that may be
+// empty: a rule that can match nothing forces the parser to decide, at the
+// first word of every statement, whether a declaration has begun.
+Modifiers { (Metadata | Modifier)+ ~decl }
+
+// `@override`, `@Deprecated('use x')`, `@JsonKey(name: 'a')`.
+Metadata { "@" AnnotationName (!scope "." PropertyName)* TypeArguments? (!call ArgumentList)? }
+
+Modifier { modifierWord ~modifier }
+
+// Everything that can stand in front of a declared thing, which is one list
+// rather than five: what a class, a member, a parameter and a local accept
+// differs, and a parser that kept the differences would have to decide which of
+// them it was reading before it had seen what follows.
+modifierWord {
+  kw<"const"> | kw<"final"> |
+  ckw<"abstract"> | ckw<"static"> | ckw<"external"> | ckw<"covariant"> |
+  ckw<"late"> | ckw<"required"> | ckw<"factory"> |
+  ckw<"base"> | ckw<"sealed"> | ckw<"interface"> | ckw<"augment">
+}
+
+// ── Type declarations ─────────────────────────────────────────────────────────
+
+declaration {
+  ClassDeclaration |
+  MixinDeclaration |
+  EnumDeclaration |
+  ExtensionDeclaration |
+  ExtensionTypeDeclaration |
+  TypedefDeclaration |
+  FunctionDeclaration |
+  GetterDeclaration |
+  SetterDeclaration |
+  OperatorDeclaration |
+  FieldDeclaration
+}
+
+// A class header carries type parameters, a primary constructor, a superclass,
+// mixins and interfaces, each of them optional, which is thirty-two ways to
+// write one rule and several hundred states to hold them all. They are written
+// as a repetition of parts instead. The grammar accepts a `with` in front of an
+// `extends`, which Dart does not, and no highlighter has ever been the worse for
+// accepting something that does not compile.
+ClassDeclaration {
+  Modifiers? ckw<"mixin">? kw<"class"> kw<"const">? Definition classPart*
+  (ClassBody | ";") |
+  Modifiers? kw<"class"> Definition TypeParameters? "=" type MixinClause InterfaceClause? ";"
+}
+
+classPart {
+  TypeParameters | PrimaryConstructor | ExtendsClause | MixinClause | InterfaceClause
+}
+
+// Dart 3.10 lets a class declare its constructor in its header, so that a value
+// class need write its fields only once. The name is what makes it private.
+PrimaryConstructor { ParameterList | !scope "." Definition ParameterList }
+
+ExtendsClause { kw<"extends"> type }
+
+MixinClause { kw<"with"> type ("," type)* }
+
+InterfaceClause { ckw<"implements"> type ("," type)* }
+
+MixinDeclaration {
+  Modifiers? ckw<"mixin"> Definition TypeParameters? mixinPart* ClassBody
+}
+
+mixinPart { OnClause | InterfaceClause }
+
+OnClause { ckw<"on"> type ("," type)* }
+
+// Dart 3 gave an enum constructors, fields and methods, so its body is a class
+// body with a list of constants in front of it and a semicolon between.
+EnumDeclaration {
+  Modifiers? kw<"enum"> Definition enumPart* EnumBody
+}
+
+enumPart { TypeParameters | PrimaryConstructor | MixinClause | InterfaceClause }
+
+EnumBody {
+  "{" (EnumConstant ("," EnumConstant)* ","?)? (";" member*)? "}"
+}
+
+EnumConstant {
+  Modifiers? Definition (TypeArguments? (!scope "." Definition)? ArgumentList)?
+}
+
+// `extension StringX on String { }`, and the anonymous `extension on String { }`
+// that was the only way to write one before Dart 3.
+ExtensionDeclaration {
+  Modifiers? ckw<"extension"> Definition? TypeParameters? ExtensionOn ClassBody
+}
+
+ExtensionOn { ckw<"on"> type }
+
+// `extension type const Meters._(int value) implements num { }`, which wraps a
+// representation type without allocating anything.
+ExtensionTypeDeclaration {
+  Modifiers? ckw<"extension"> ckw<"type"> kw<"const">? Definition TypeParameters?
+  Representation InterfaceClause? ClassBody
+}
+
+Representation { (!scope "." Definition)? "(" Modifiers? type Definition ")" }
+
+// `typedef Handler = void Function(Event);` and the older `typedef void
+// Handler(Event e);` that names the parameters where the type would go.
+TypedefDeclaration {
+  Modifiers? ckw<"typedef"> Definition TypeParameters? "=" type ";" |
+  Modifiers? ckw<"typedef"> (type ~declType)? Definition TypeParameters? ParameterList ";"
+}
+
+// ── Members ───────────────────────────────────────────────────────────────────
+
+ClassBody { "{" member* "}" }
+
+member { declaration | PrimaryConstructorBody | ";" }
+
+// Where a class declares its constructor in its header, the initializer list
+// and the body it would have carried are written as a member of their own.
+PrimaryConstructorBody { kw<"this"> ~thisRef ConstructorInitializers? functionBody }
+
+// One rule for a function, a method and a constructor, because Dart writes all
+// three the same way and the differences between them are all optional: a
+// constructor is a function with no return type whose name may carry a second
+// part, and a method is one that stands in a class body.
+//
+// The initializer list is what only a constructor has, and it is left on the
+// rule rather than split into one of its own so that the parser never has to
+// decide, at the closing parenthesis, which of the two it has been reading.
+FunctionDeclaration {
+  Modifiers (type ~declType)? declaredName TypeParameters? ParameterList
+  ConstructorInitializers? asyncMarker? functionBody |
+  (type ~declType)? declaredName TypeParameters? ParameterList
+  ConstructorInitializers? asyncMarker? functionBody
+}
+
+declaredName { Definition | ConstructorName | kw<"new"> | NewConstructorName }
+
+ConstructorName { Definition !scope "." (Definition | kw<"new">) }
+
+NewConstructorName { kw<"new"> Definition }
+
+GetterDeclaration {
+  Modifiers (type ~declType)? ckw<"get"> Definition asyncMarker? functionBody |
+  (type ~declType)? ckw<"get"> Definition asyncMarker? functionBody
+}
+
+SetterDeclaration {
+  Modifiers (type ~declType)? ckw<"set"> Definition ParameterList asyncMarker? functionBody |
+  (type ~declType)? ckw<"set"> Definition ParameterList asyncMarker? functionBody
+}
+
+// `int operator [](int i)`, `bool operator ==(Object other)`, and the unary
+// minus that is written with no operand at all.
+OperatorDeclaration {
+  Modifiers (type ~declType)? ckw<"operator"> operatorToken ParameterList
+  asyncMarker? functionBody |
+  (type ~declType)? ckw<"operator"> operatorToken ParameterList asyncMarker? functionBody
+}
+
+operatorToken {
+  ArithOp<"+"> | ArithOp<"-"> | ArithOp<"*"> | ArithOp<"/"> | ArithOp<"~/"> |
+  ArithOp<"%"> | BitOp<"|"> | BitOp<"^"> | BitOp<"&"> | BitOp<"~"> |
+  BitOp<"<<"> | shiftRight |
+  CompareOp<"<"> | CompareOp<">"> | CompareOp<"<="> | CompareOp<">="> |
+  CompareOp<"=="> | IndexOperator
+}
+
+IndexOperator { "[" "]" "="? }
+
+FieldDeclaration {
+  Modifiers (type ~declType | varWord)? VariableDeclarator ("," VariableDeclarator)* ";" |
+  (type ~declType | varWord) VariableDeclarator ("," VariableDeclarator)* ";"
+}
+
+VariableDeclarator { Definition ("=" expression)? }
+
+ConstructorInitializers { ":" initializer ("," initializer)* }
+
+initializer { FieldInitializer | SuperInvocation | ThisInvocation | AssertInitializer }
+
+FieldInitializer { (kw<"this"> !scope ".")? Definition "=" expression }
+
+SuperInvocation { kw<"super"> (!scope "." PropertyName)? ArgumentList }
+
+ThisInvocation { kw<"this"> (!scope "." PropertyName)? ArgumentList }
+
+AssertInitializer { ckw<"assert"> "(" expression ("," expression)* ","? ")" }
+
+// `async`, `async*` and `sync*`, which say what a body returns before it says
+// what it does.
+asyncMarker { (ckw<"async"> | ckw<"sync">) Star? }
+
+functionBody { Block | ArrowBody ";" | RedirectBody ";" | NativeBody? ";" }
+
+ArrowBody { "=>" expression }
+
+// `factory List.from(x) = _ListImpl.from;` hands the call to another
+// constructor without writing a body for it.
+RedirectBody { "=" type (!scope "." PropertyName)? }
+
+// The SDK's own sources mark a body the virtual machine supplies.
+NativeBody { ckw<"native"> stringLiteral? }
+
+// ── Parameters ────────────────────────────────────────────────────────────────
+
+ParameterList {
+  "(" (
+    Parameter ("," Parameter)* ("," (OptionalParameters | NamedParameters))? ","? |
+    OptionalParameters ","? |
+    NamedParameters ","?
+  )? ")"
+}
+
+// `[int a = 1]` is positional and may be left out; `{int a = 1}` is named and
+// may be left out unless it says `required`.
+OptionalParameters { "[" Parameter ("," Parameter)* ","? "]" }
+
+NamedParameters { "{" Parameter ("," Parameter)* ","? "}" }
+
+Parameter {
+  Modifiers? (
+    FieldFormal |
+    SuperFormal |
+    (varWord? type ~declType | varWord)? Definition ~fieldName (TypeParameters? ParameterList TypeQuest?)? DefaultValue? |
+    type ~declType
+  )
+}
+
+// `Foo(this.x)` declares the field and assigns it in one word, and
+// `Foo(super.key)` does the same for the constructor above.
+FieldFormal {
+  (type ~declType)? kw<"this"> ~thisRef "." Definition
+  (TypeParameters? ParameterList TypeQuest?)? DefaultValue?
+}
+
+SuperFormal {
+  (type ~declType)? kw<"super"> ~thisRef "." Definition
+  (TypeParameters? ParameterList TypeQuest?)? DefaultValue?
+}
+
+// The colon is how a named parameter's default was written before Dart 2, and
+// the SDK still holds code that writes it.
+DefaultValue { ("=" | ":") expression }
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+type { namedType | NullableType | FunctionType | RecordType }
+
+namedType {
+  TypeName ~typeStart |
+  ScopedTypeName |
+  GenericType |
+  voidType |
+  dynamicType
+}
+
+voidType { @specialize[@name=VoidType]<identifier, "void"> }
+
+dynamicType { @extend[@name=DynamicType]<identifier, "dynamic"> }
+
+ScopedTypeName { (TypeName | ScopedTypeName | GenericType) !scope "." TypeName }
+
+GenericType[@dynamicPrecedence=1] { (TypeName | ScopedTypeName) !typeArgs TypeArguments ~generic }
+
+TypeArguments { "<" ~angleStart type ("," type)* ","? ">" }
+
+NullableType { type !nullable TypeQuest }
+
+// `int Function(String)` and `void Function<T>(T)`. A bare `Function` needs no
+// rule of its own: the word is spelled like a type and is read as one.
+FunctionType { (type !typeFunction)? functionKw TypeParameters? ParameterList }
+
+// `(int, String)` and `({int width, int height})`, which Dart 3 added so a
+// function can return more than one thing without a class to hold them.
+RecordType {
+  "(" NamedRecordFields ","? ")" |
+  "(" recordField ("," recordField)+ ("," NamedRecordFields)? ","? ")" |
+  "(" recordField "," (NamedRecordFields ","?)? ")"
+}
+
+NamedRecordFields { "{" recordField ("," recordField)* ","? "}" }
+
+recordField { type ~declType Definition ~fieldName | type ~declType }
+
+TypeParameters { "<" TypeParameter ("," TypeParameter)* ","? ">" }
+
+TypeParameter { Modifiers? Definition (kw<"extends"> type)? }
+
+// ── Statements ────────────────────────────────────────────────────────────────
+
+statement {
+  Block |
+  LocalDeclaration |
+  PatternDeclaration |
+  PatternAssignment |
+  LocalFunction |
+  IfStatement |
+  ForStatement |
+  WhileStatement |
+  DoStatement |
+  SwitchExpression ~switchStatement |
+  TryStatement |
+  ReturnStatement |
+  BreakStatement |
+  ContinueStatement |
+  YieldStatement |
+  AssertStatement |
+  LabeledStatement |
+  ExpressionStatement |
+  ";"
+}
+
+Block[@dynamicPrecedence=1] { "{" statement* "}" ~braces }
+
+ExpressionStatement { expression ";" }
+
+LocalDeclaration {
+  Modifiers (type ~declType | varWord)? VariableDeclarator ("," VariableDeclarator)* ";" |
+  (type ~declType | varWord) VariableDeclarator ("," VariableDeclarator)* ";"
+}
+
+// `var (a, b) = pair;` and `final Foo(:x, :y) = f;` take a value apart where a
+// declaration would have named one thing.
+PatternDeclaration {
+  (varWord | kw<"final"> ~modifier) destructuringPattern "=" expression ";"
+}
+
+// Only the shapes that take something apart. `final x = 1;` is a pattern too,
+// and reading it as one would leave every ordinary declaration with two
+// readings for no gain.
+destructuringPattern { ListPattern | MapPattern | RecordPattern | ObjectPattern }
+
+// The same shapes again with nothing in front of them, which assigns to names
+// that are already declared rather than making new ones.
+PatternAssignment { ObjectPattern "=" expression ";" }
+
+// A local function is a declaration with no modifiers that a statement may
+// hold, which is what keeps a class body's rule out of every block.
+LocalFunction {
+  (type ~declType)? Definition TypeParameters? ParameterList asyncMarker? functionBody
+}
+
+// `if (x case Foo(:var n) when n > 0)` tests a pattern where a condition
+// belongs, which is how Dart 3 writes what another language needs a switch for.
+IfStatement {
+  kw<"if"> "(" expression IfCase? ")" statement (!else kw<"else"> statement)?
+}
+
+IfCase { kw<"case"> pattern GuardClause? }
+
+GuardClause { ckw<"when"> expression }
+
+ForStatement { ckw<"await">? kw<"for"> "(" forParts ")" statement }
+
+forParts {
+  forInitializer? ";" expression? ";" (expression ("," expression)*)? |
+  forInTarget kw<"in"> expression
+}
+
+forInitializer {
+  (type ~declType | varWord)? VariableDeclarator ("," VariableDeclarator)* |
+  expression ("," expression)*
+}
+
+forInTarget {
+  (varWord | kw<"final"> ~modifier)? (type ~declType)? Definition |
+  (varWord | kw<"final"> ~modifier) destructuringPattern
+}
+
+WhileStatement { kw<"while"> "(" expression ")" statement }
+
+DoStatement { kw<"do"> statement kw<"while"> "(" expression ")" ";" }
+
+TryStatement { kw<"try"> Block catchPart* FinallyClause? }
+
+catchPart { OnCatch | CatchClause }
+
+// `on FormatException catch (e, stackTrace)`, either half of which may stand
+// without the other. The block belongs to whichever of them opened the clause,
+// so that neither has to be read with it left off.
+OnCatch { ckw<"on"> type CatchParameters? Block }
+
+CatchClause { CatchParameters Block }
+
+CatchParameters { ckw<"catch"> "(" Definition ("," Definition)? ","? ")" }
+
+FinallyClause { kw<"finally"> Block }
+
+ReturnStatement { kw<"return"> expression? ";" }
+
+BreakStatement { kw<"break"> Label? ";" }
+
+ContinueStatement { kw<"continue"> Label? ";" }
+
+YieldStatement { ckw<"yield"> Star? expression ";" }
+
+// An assertion's message is the second argument, and the whole thing is
+// compiled away in release mode.
+AssertStatement { ckw<"assert"> "(" expression ("," expression)* ","? ")" ";" }
+
+LabeledStatement { Label ":" statement }
+
+// ── Expressions ───────────────────────────────────────────────────────────────
+
+expression {
+  baseExpression |
+  AssignmentExpression |
+  BinaryExpression |
+  UnaryExpression |
+  PostfixExpression |
+  TernaryExpression |
+  IsExpression |
+  AsExpression |
+  AwaitExpression |
+  ThrowExpression
+}
+
+baseExpression {
+  literal |
+  Identifier ~identifier ~genericName |
+  TypeName ~typeStart ~genericName |
+  kw<"this"> ~thisRef |
+  kw<"super"> ~thisRef |
+  kw<"rethrow"> |
+  ParenthesizedExpression |
+  RecordExpression |
+  ListLiteral |
+  SetOrMapLiteral |
+  ConstCollection |
+  MemberAccess |
+  ConditionalAccess |
+  CascadeAccess |
+  CascadeIndex |
+  IndexAccess |
+  ConditionalIndex |
+  GenericName |
+  Invocation |
+  InstanceCreation |
+  FunctionExpression |
+  DotShorthand |
+  SwitchExpression ~switchStatement |
+  NullAssert
+}
+
+// `targetPlatform: .macos` names a static member of whatever type the place it
+// stands in asks for, which Dart 3.10 added to spare the enum's own name.
+DotShorthand { "." (PropertyName | TypeName | kw<"new">) (!call ArgumentList)? }
+
+// `Future<void>.delayed(…)` and `identity<int>(x)`. The type arguments belong
+// to the name rather than to the call, because what follows them is as often a
+// dot as it is a bracket.
+GenericName[@dynamicPrecedence=1] {
+  (Identifier ~identifier | TypeName ~typeStart) ~genericName TypeArguments ~generic
+}
+
+literal {
+  IntegerLiteral |
+  FloatLiteral |
+  stringLiteral |
+  AdjacentStrings |
+  SymbolLiteral |
+  Boolean |
+  kw<"null">
+}
+
+// `'a' 'b'` is one string in Dart, which is how a long message is broken across
+// lines without an operator between the halves.
+AdjacentStrings { stringLiteral stringLiteral+ }
+
+stringLiteral { SingleString | DoubleString | MultiSingleString | MultiDoubleString | RawString }
+
+Boolean { @specialize[@name=Boolean]<identifier, "true" | "false"> }
+
+ParenthesizedExpression { "(" expression ")" }
+
+// `(1, 'a')` and `(x: 1, y: 2)`. One element needs a trailing comma to be a
+// record rather than a parenthesised expression, and both readings stand here.
+// One positional element needs a trailing comma to be a record rather than a
+// parenthesised expression, and each form is written out so that the parser
+// never has to hold both readings of `(x)` at once.
+RecordExpression {
+  "(" NamedElement ("," recordElement)* ","? ")" |
+  "(" expression ("," recordElement)+ ","? ")" |
+  "(" expression "," ")"
+}
+
+recordElement { NamedElement | expression }
+
+NamedElement { ArgumentName ":" expression }
+
+MemberAccess { baseExpression !member "." memberName }
+
+ConditionalAccess { baseExpression !member "?." memberName }
+
+// `a..b()..c = 1`. See the note at the top about why this is written at the
+// precedence of an ordinary member access.
+CascadeAccess { baseExpression !member (".." | "?..") memberName }
+
+CascadeIndex { baseExpression !member (".." | "?..") "[" expression "]" }
+
+memberName {
+  PropertyName ~identifier ~genericName |
+  TypeName ~identifier ~genericName |
+  kw<"new"> |
+  GenericMemberName
+}
+
+// `list.whereType<File>()`. The angle bracket after a member is a comparison
+// just as often as it is a type argument, so both readings stand until the
+// bracket that closes one of them.
+GenericMemberName[@dynamicPrecedence=1] {
+  (PropertyName ~identifier | TypeName ~identifier) ~genericName TypeArguments ~generic
+}
+
+IndexAccess { baseExpression !call "[" expression "]" }
+
+// `a?[0]`. The question mark and the bracket are one token, which is what keeps
+// the `a ? [0] : [1]` written with a space between them from being read as an
+// index into a nullable value.
+ConditionalIndex { baseExpression !call "?[" expression "]" }
+
+Invocation { baseExpression !call ArgumentList }
+
+ArgumentList { "(" (Argument ("," Argument)* ","?)? ")" }
+
+Argument { (ArgumentName ":")? expression }
+
+// `new` has been optional since Dart 2 and `const` says the value is built at
+// compile time. A bare `Foo()` is read as an ordinary call, and coloured as a
+// constructor because of how it is spelled.
+InstanceCreation {
+  (kw<"new"> | kw<"const"> ~modifier) constructedType (!scope "." PropertyName)? !call ArgumentList
+}
+
+// Only a named type can be built. A function type and a record type are the two
+// a `new` could otherwise be handed, and neither has a constructor.
+constructedType { TypeName ~typeStart | ScopedTypeName | GenericType }
+
+ConstCollection {
+  kw<"const"> ~modifier (ListLiteral | SetOrMapLiteral | RecordExpression | DotShorthand)
+}
+
+ListLiteral { TypeArguments? "[" (element ("," element)* ","?)? "]" }
+
+// A brace with nothing in it is a map, with `a: b` in it a map, and with `a` in
+// it a set, and the parser has no reason to care which.
+SetOrMapLiteral { TypeArguments? "{" (element ("," element)* ","?)? "}" ~braces }
+
+element {
+  expression | MapEntry | SpreadElement | NullAwareElement | IfElement | ForElement
+}
+
+// `[?maybe]` adds the value when it is not null and nothing when it is, which
+// Dart 3.8 added so a literal need not be built with a conditional around it.
+NullAwareElement { Quest expression }
+
+MapEntry { expression ":" element }
+
+// `...rest` and the `...?maybe` that adds nothing when the value is null.
+SpreadElement { ("..." | "...?") expression }
+
+IfElement {
+  kw<"if"> "(" expression IfCase? ")" element (!else kw<"else"> element)?
+}
+
+ForElement { ckw<"await">? kw<"for"> "(" forParts ")" element }
+
+// The null assertion says a value is not null after all, and what follows it is
+// usually a member, so it belongs among the expressions a member access can
+// hang off rather than among the ones it cannot.
+NullAssert { baseExpression !postfix LogicOp<"!"> }
+
+AssignmentExpression { expression !assign (AssignOp | "=") expression }
+
+BinaryExpression {
+  expression !times ArithOp<"*" | "/" | "%" | "~/"> expression |
+  expression !plus ArithOp<"+" | "-"> expression |
+  expression !shift (BitOp<"<<"> | shiftRight) expression |
+  expression !bitAnd BitOp<"&"> expression |
+  expression !bitXor BitOp<"^"> expression |
+  expression !bitOr BitOp<"|"> expression |
+  expression !relational CompareOp<"<" | ">" | "<=" | ">="> expression |
+  expression !equality CompareOp<"==" | "!="> expression |
+  expression !and LogicOp<"&&"> expression |
+  expression !or LogicOp<"||"> expression |
+  expression !ifNull LogicOp<"??"> expression
+}
+
+UnaryExpression {
+  (ArithOp<"-"> | LogicOp<"!"> | BitOp<"~"> | UpdateOp) !prefix expression
+}
+
+PostfixExpression { expression !postfix UpdateOp }
+
+TernaryExpression { expression !ternary Quest expression ":" expression }
+
+// `is!` is two tokens with nothing meant to stand between them. Written as one
+// it would take the `!` away from every negation, because a tokenizer reading
+// the longest match would swallow the front of `!isValid`.
+IsExpression { expression !relational kw<"is"> LogicOp<"!">? type }
+
+AsExpression { expression !relational kw<"as"> type }
+
+AwaitExpression { ckw<"await"> !prefix expression }
+
+ThrowExpression { kw<"throw"> !prefix expression }
+
+// Every lambda in Dart writes its parameter list, so nothing here has to be
+// told apart from a parenthesised expression until the arrow or the brace
+// arrives.
+FunctionExpression {
+  TypeParameters? ParameterList asyncMarker? (ArrowBody | Block)
+}
+
+// The statement and the expression open with the same five tokens and part
+// company at the one after the brace: a `case` or a `default` begins a block of
+// statements, and anything else begins the first arm. Written as one rule the
+// parser reaches the brace holding both readings rather than choosing at the
+// `switch`, which is what keeps a pattern and an expression from being weighed
+// against each other at every switch in the file.
+//
+// It stands among the statements as well as among the expressions. A switch
+// used as a statement writes no semicolon after it and one used as an
+// expression does, which is all the parser needs to tell them apart.
+SwitchExpression {
+  kw<"switch"> "(" expression ")" (SwitchBlock | SwitchArms)
+}
+
+SwitchBlock { "{" switchMember* "}" }
+
+switchMember { SwitchCase | SwitchDefault }
+
+SwitchCase { kw<"case"> pattern GuardClause? ":" statement* }
+
+SwitchDefault { kw<"default"> ":" statement* }
+
+SwitchArms { "{" (SwitchArm ("," SwitchArm)* ","?)? "}" }
+
+SwitchArm { pattern GuardClause? "=>" expression }
+
+// ── Patterns ──────────────────────────────────────────────────────────────────
+
+// Dart 3's patterns stand in a `case`, in an `if`, and on the left of a
+// declaration. They overlap with expressions almost entirely, which is why a
+// bare name here is a constant to compare against and a variable needs `var`,
+// `final` or a type in front of it to say so.
+
+pattern {
+  patternBase |
+  LogicalPattern |
+  RelationalPattern |
+  CastPattern |
+  NullCheckPattern
+}
+
+patternBase {
+  VariablePattern |
+  WildcardPattern |
+  ConstantPattern |
+  ParenthesizedPattern |
+  ListPattern |
+  MapPattern |
+  RecordPattern |
+  ObjectPattern
+}
+
+LogicalPattern {
+  pattern !patAnd LogicOp<"&&"> pattern |
+  pattern !patOr LogicOp<"||"> pattern
+}
+
+// `case > 0`, which compares the subject against the value on the right.
+RelationalPattern {
+  (CompareOp<"<" | ">" | "<=" | ">="> ~angleStart | CompareOp<"==" | "!=">) constantExpression
+}
+
+CastPattern { pattern !patCast kw<"as"> type }
+
+// `x?` matches only when the subject is not null; `x!` insists that it is not.
+NullCheckPattern { pattern !patPostfix (TypeQuest | Quest | LogicOp<"!">) }
+
+VariablePattern { (varWord | kw<"final"> (type ~declType)? | type ~declType) Definition ~fieldName }
+
+// A lone underscore matches anything and binds nothing. It is a name like any
+// other everywhere else, so the reading that makes it a wildcard has to be
+// preferred where a pattern belongs.
+WildcardPattern[@dynamicPrecedence=1] { discardWord }
+
+ConstantPattern { constantExpression }
+
+// What a `case` may hold when it is comparing rather than destructuring, which
+// is a literal, a name, a qualified name, or something built with `const`.
+// Written as its own small grammar rather than as the whole expression rule,
+// which would leave the parser weighing every reading of every case label.
+constantExpression {
+  literal |
+  ArithOp<"-"> literal |
+  ConstantRef |
+  DotShorthand |
+  kw<"const"> ~modifier (
+    constructedType (!scope "." PropertyName)? !call ArgumentList |
+    ListLiteral | SetOrMapLiteral | "(" type ")"
+  )
+}
+
+ConstantRef { (Identifier ~identifier | TypeName ~typeStart) (!scope "." PropertyName)* }
+
+ParenthesizedPattern { "(" pattern ")" }
+
+ListPattern { TypeArguments? "[" (patternElement ("," patternElement)* ","?)? "]" }
+
+patternElement { pattern | RestPattern }
+
+// `[first, ...rest]` binds what the named elements did not take.
+RestPattern { "..." pattern? }
+
+MapPattern { TypeArguments? "{" (mapPatternEntry ("," mapPatternEntry)* ","?)? "}" }
+
+mapPatternEntry { constantExpression ":" pattern | RestPattern }
+
+// Written out the same way a record expression is, so that `(x)` has one
+// reading rather than two.
+RecordPattern {
+  "(" ")" |
+  "(" NamedPatternField ("," patternField)* ","? ")" |
+  "(" pattern ("," patternField)+ ","? ")" |
+  "(" pattern "," ")"
+}
+
+patternField { NamedPatternField | pattern }
+
+// `Foo(bar: b)` names the getter it reads; `Foo(:bar)` lets the name of the
+// getter be the name of the variable too.
+NamedPatternField { PatternFieldName? ":" pattern }
+
+PatternFieldName { identifier ~identifier | capitalIdentifier ~identifier }
+
+ObjectPattern {
+  namedType !call "(" (patternField ("," patternField)* ","?)? ")"
+}
+
+// ── Names ─────────────────────────────────────────────────────────────────────
+
+// A name written where a type belongs is usually capitalised and a name written
+// where a value belongs usually is not. Both readings are kept and the
+// conventional one is preferred, which is what lets `Foo bar` be a declaration
+// and `foo.bar` a member access without either needing a keyword to say so.
+
+TypeName {
+  capitalIdentifier ~identifier |
+  [@dynamicPrecedence=-1] { identifier ~identifier }
+}
+
+Identifier {
+  identifier ~identifier |
+  [@dynamicPrecedence=-1] { capitalIdentifier ~identifier }
+}
+
+PropertyName { identifier ~identifier | capitalIdentifier ~identifier }
+
+ArgumentName { identifier ~identifier | capitalIdentifier ~identifier }
+
+AnnotationName { identifier ~identifier | capitalIdentifier ~identifier }
+
+Definition { identifier ~identifier | capitalIdentifier ~identifier }
+
+anyName { Identifier ~identifier | TypeName ~identifier }
+
+Label { identifier ~identifier | capitalIdentifier ~identifier }
+
+varWord { @specialize[@name=Var]<identifier, "var"> }
+
+discardWord { @extend[@name=Wildcard]<identifier, "_"> }
+
+functionKw { @extend[@name=FunctionKeyword]<capitalIdentifier, "Function"> }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+ckw<term> { @extend[@name={term}]<identifier, term> }
+
+// A right shift is two closing angle brackets rather than one token of its own,
+// because `List<List<int>>` ends on the same two characters and a tokenizer
+// that took them together would leave the type argument list unclosed.
+shiftRight[@name=BitOp] { ">" ">" ">"? }
+
+// The star that turns `async` into a stream and `yield` into more than one
+// value. It is the multiplication sign, and only where it stands says so.
+Star { "*" }
+
+ArithOp<expr> { expr }
+BitOp<expr> { expr }
+CompareOp<expr> { expr }
+LogicOp<expr> { expr }
+
+// ── Strings ───────────────────────────────────────────────────────────────────
+
+// Four flavours, one node name. Which of them is being read decides what ends
+// it, and nothing else about it, so the tree says `String` for all four and the
+// difference lives in the tokenizer.
+@skip {} {
+  SingleString[@name=String] {
+    SqStart (SqContent | Escape | TemplateVar | Interpolation)* SqEnd
+  }
+
+  DoubleString[@name=String] {
+    DqStart (DqContent | Escape | TemplateVar | Interpolation)* DqEnd
+  }
+
+  MultiSingleString[@name=String] {
+    SqqStart (SqqContent | Escape | TemplateVar | Interpolation)* SqqEnd
+  }
+
+  MultiDoubleString[@name=String] {
+    DqqStart (DqqContent | Escape | TemplateVar | Interpolation)* DqqEnd
+  }
+}
+
+// Written outside the block above so that what stands inside a hole is skipped
+// and parsed the way any other expression is.
+Interpolation { InterpolationOpen expression "}" }
+
+// ── Tokens ────────────────────────────────────────────────────────────────────
+
+// The two tokenizers below are asked before the grammar's own, and the order is
+// the design: a comment before the division it starts with, and a raw string
+// before the identifier its `r` otherwise is.
+//
+// A comment is read here rather than in the token block below because Dart
+// nests them, and because `/` is division everywhere else. All four shapes are
+// read in one place so that the count of slashes and of stars, which is the
+// only thing telling documentation from a note, is made in one place too.
+@external tokens comments from "./tokens" {
+  LineComment[isolate],
+  BlockComment[isolate],
+  DocComment[isolate]
+}
+
+@external tokens rawStrings from "./tokens" { RawString }
+
+// The question mark that makes a type nullable, told from the one that opens a
+// conditional. See `nullableQuest` in tokens.ts.
+@external tokens nullableQuest from "./tokens" { TypeQuest }
+
+@tokens {
+  whitespace { @whitespace+ }
+
+  Shebang { "#!" ![\n]* }
+
+  identifierChar { @asciiLetter | @digit | $[_$\u{a1}-\u{10ffff}] }
+
+  // Dart writes a private name with a leading underscore and generated code
+  // writes one with a dollar, so the letter that decides the shape of a name is
+  // the first one that is a letter.
+  identifier { $[_$]* $[a-z\u{a1}-\u{10ffff}] identifierChar* | $[_$]+ identifierChar* }
+
+  capitalIdentifier { $[_$]* $[A-Z] identifierChar* }
+
+  // `$` on its own is a name and `$Foo` is a type, and the run of underscores
+  // and dollars they share is why the two have to be told apart by which one
+  // reaches further rather than by which was declared first.
+  @precedence { capitalIdentifier, identifier }
+
+  @precedence { whitespace, identifier }
+
+  digits { @digit+ ("_"+ @digit+)* }
+
+  hexDigits { $[0-9a-fA-F]+ ("_"+ $[0-9a-fA-F]+)* }
+
+  IntegerLiteral { digits | ("0x" | "0X") hexDigits }
+
+  exponent { $[eE] ("+" | "-")? digits }
+
+  FloatLiteral { digits ("." digits exponent? | exponent) | "." digits exponent? }
+
+  @precedence { FloatLiteral, IntegerLiteral }
+
+  // `#name`, `#a.b.c` and the `#[]=` that names an operator.
+  SymbolLiteral {
+    "#" (identifierChar+ ("." identifierChar+)* |
+         "[" "]" "="? |
+         ("+" | "-" | "*" | "/" | "%" | "~" | "&" | "|" | "^" | "<" | ">" |
+          "==" | "<=" | ">=" | "<<" | ">>" | ">>>" | "~/"))
+  }
+
+  // Named and exported so that tokens.ts can ask the parser whether an ordinary
+  // question mark could stand here at all, which is what says whether the scan
+  // for a conditional is worth running.
+  Quest[@export, @name="?"] { "?" }
+
+  UpdateOp { "++" | "--" }
+
+  AssignOp {
+    ("+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>" | ">>>" |
+     "~/" | "??") "="
+  }
+
+  "=>" "=" "??" "?." "?.." "?[" ":" ";" "," "." ".." "..." "...?" "@"
+  "(" ")" "[" "]" "{" "}"
+  "+" "-" "*" "/" "%" "~/" "!" "&" "|" "^" "~" "<" ">" "<<"
+  "==" "!=" "<=" ">=" "&&" "||"
+
+  @precedence { FloatLiteral, "...?", "...", "..", "." }
+  @precedence { AssignOp, UpdateOp, "-" }
+  @precedence { AssignOp, "~/", "/" }
+  @precedence { AssignOp, "<<", "<" }
+  @precedence { "=>", ">=", "==", "=" }
+  @precedence { "?..", "?.", "?[", "??", Quest }
+  @precedence { "<<", "<=", "<" }
+  @precedence { Shebang, SymbolLiteral }
+}
+
+@external tokens strings from "./tokens" {
+  SqStart, SqContent, SqEnd,
+  DqStart, DqContent, DqEnd,
+  SqqStart, SqqContent, SqqEnd,
+  DqqStart, DqqContent, DqqEnd,
+  Escape,
+  TemplateVar,
+  InterpolationOpen
+}
+
+@detectDelim

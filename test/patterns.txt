@@ -1,0 +1,162 @@
+# A switch expression
+
+String describe(Object o) => switch (o) {
+  int n when n > 0 => 'positive',
+  int() => 'an int',
+  String(length: var n) => 'a string of $n',
+  [var first, ...var rest] => 'a list',
+  _ => 'something else',
+};
+
+==>
+
+SourceFile(FunctionDeclaration(TypeName, Definition, ParameterList("(",
+  Parameter(TypeName, Definition), ")"), ArrowBody("=>",
+  SwitchExpression(switch, "(", Identifier, ")", SwitchArms("{",
+  SwitchArm(VariablePattern(TypeName, Definition), GuardClause(when,
+  BinaryExpression(Identifier, CompareOp(">"), IntegerLiteral)), "=>",
+  String(SqStart, SqContent, SqEnd)), ",", SwitchArm(ObjectPattern(TypeName,
+  "(", ")"), "=>", String(SqStart, SqContent, SqEnd)), ",",
+  SwitchArm(ObjectPattern(TypeName, "(", NamedPatternField(PatternFieldName,
+  ":", VariablePattern(Var, Definition)), ")"), "=>", String(SqStart,
+  SqContent, TemplateVar, SqEnd)), ",", SwitchArm(ListPattern("[",
+  VariablePattern(Var, Definition), ",", RestPattern("...",
+  VariablePattern(Var, Definition)), "]"), "=>", String(SqStart, SqContent,
+  SqEnd)), ",", SwitchArm(WildcardPattern(Wildcard), "=>", String(SqStart,
+  SqContent, SqEnd)), ",", "}"))), ";"))
+
+# Patterns in a switch statement
+
+void f() {
+  switch (shape) {
+    case Circle(radius: var r) when r > 0:
+      draw(r);
+    case Square(:var side):
+      draw(side);
+    case < 0 || > 100:
+      reject();
+    case const (Marker):
+      mark();
+  }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", SwitchExpression(switch, "(", Identifier, ")", SwitchBlock("{",
+  SwitchCase(case, ObjectPattern(TypeName, "(",
+  NamedPatternField(PatternFieldName, ":", VariablePattern(Var, Definition)),
+  ")"), GuardClause(when, BinaryExpression(Identifier, CompareOp(">"),
+  IntegerLiteral)), ":", ExpressionStatement(Invocation(Identifier,
+  ArgumentList("(", Argument(Identifier), ")")), ";")), SwitchCase(case,
+  ObjectPattern(TypeName, "(", NamedPatternField(":", VariablePattern(Var,
+  Definition)), ")"), ":", ExpressionStatement(Invocation(Identifier,
+  ArgumentList("(", Argument(Identifier), ")")), ";")), SwitchCase(case,
+  LogicalPattern(RelationalPattern(CompareOp("<"), IntegerLiteral),
+  LogicOp("||"), RelationalPattern(CompareOp(">"), IntegerLiteral)), ":",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";")),
+  SwitchCase(case, ConstantPattern(const, "(", TypeName, ")"), ":",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";")),
+  "}")), "}")))
+
+# if-case
+
+void f() {
+  if (json case {'name': String name, 'age': int age}) {
+    greet(name, age);
+  }
+  if (value case final v?) {
+    use(v);
+  }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", IfStatement(if, "(", Identifier, IfCase(case, MapPattern("{",
+  String(SqStart, SqContent, SqEnd), ":", VariablePattern(TypeName,
+  Definition), ",", String(SqStart, SqContent, SqEnd), ":",
+  VariablePattern(TypeName, Definition), "}")), ")", Block("{",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(",
+  Argument(Identifier), ",", Argument(Identifier), ")")), ";"), "}")),
+  IfStatement(if, "(", Identifier, IfCase(case,
+  NullCheckPattern(VariablePattern(final, Definition), TypeQuest)), ")",
+  Block("{", ExpressionStatement(Invocation(Identifier, ArgumentList("(",
+  Argument(Identifier), ")")), ";"), "}")), "}")))
+
+# Destructuring declarations
+
+void f() {
+  var (a, b) = pair;
+  final (x: px, y: py) = point;
+  var [first, second, ...rest] = list;
+  final Point(x: px2, y: py2) = point;
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", PatternDeclaration(Var, RecordPattern("(",
+  ConstantPattern(ConstantRef(Identifier)), ",",
+  ConstantPattern(ConstantRef(Identifier)), ")"), "=", Identifier, ";"),
+  PatternDeclaration(final, RecordPattern("(",
+  NamedPatternField(PatternFieldName, ":",
+  ConstantPattern(ConstantRef(Identifier))), ",",
+  NamedPatternField(PatternFieldName, ":",
+  ConstantPattern(ConstantRef(Identifier))), ")"), "=", Identifier, ";"),
+  PatternDeclaration(Var, ListPattern("[",
+  ConstantPattern(ConstantRef(Identifier)), ",",
+  ConstantPattern(ConstantRef(Identifier)), ",", RestPattern("...",
+  ConstantPattern(ConstantRef(Identifier))), "]"), "=", Identifier, ";"),
+  PatternDeclaration(final, ObjectPattern(TypeName, "(",
+  NamedPatternField(PatternFieldName, ":",
+  ConstantPattern(ConstantRef(Identifier))), ",",
+  NamedPatternField(PatternFieldName, ":",
+  ConstantPattern(ConstantRef(Identifier))), ")"), "=", Identifier, ";"),
+  "}")))
+
+# A typed list and map pattern
+
+void f() {
+  if (args case <String>[final String only]) { }
+  if (json case <String, Object?>{'id': var id}) { }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", IfStatement(if, "(", Identifier, IfCase(case,
+  ListPattern(TypeArguments("<", TypeName, ">"), "[", VariablePattern(final,
+  TypeName, Definition), "]")), ")", Block("{", "}")), IfStatement(if, "(",
+  Identifier, IfCase(case, MapPattern(TypeArguments("<", TypeName, ",",
+  NullableType(TypeName, TypeQuest), ">"), "{", String(SqStart, SqContent,
+  SqEnd), ":", VariablePattern(Var, Definition), "}")), ")", Block("{", "}")),
+  "}")))
+
+# Cast, null-check and null-assert patterns
+
+void f() {
+  switch (o) {
+    case var n as int:
+      use(n);
+    case var m?:
+      use(m);
+    case var p!:
+      use(p);
+  }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(VoidType, Definition, ParameterList("(", ")"),
+  Block("{", SwitchExpression(switch, "(", Identifier, ")", SwitchBlock("{",
+  SwitchCase(case, CastPattern(VariablePattern(Var, Definition), as,
+  TypeName), ":", ExpressionStatement(Invocation(Identifier, ArgumentList("(",
+  Argument(Identifier), ")")), ";")), SwitchCase(case,
+  NullCheckPattern(VariablePattern(Var, Definition), "?"), ":",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(",
+  Argument(Identifier), ")")), ";")), SwitchCase(case,
+  NullCheckPattern(VariablePattern(Var, Definition), LogicOp("!")), ":",
+  ExpressionStatement(Invocation(Identifier, ArgumentList("(",
+  Argument(Identifier), ")")), ";")), "}")), "}")))
+
