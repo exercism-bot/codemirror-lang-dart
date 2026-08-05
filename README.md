@@ -118,7 +118,7 @@ npm test                    # build, then the parse specs and the editor tests
 npm run corpus <directory>  # error nodes over a directory of real Dart
 ```
 
-`test/corpus.ts` is what decides whether the grammar is finished. No corpus
+`npm run corpus` is what decides whether the grammar is finished. No corpus
 ships with the package, because none of that code is ours to redistribute;
 point it at a checkout of anything large and it will group the report by the
 project each file came from, so a package that drags the total down names
