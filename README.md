@@ -1,6 +1,27 @@
-# @codincod/codemirror-lang-dart [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-dart.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-dart)
+# @exercism/codemirror-lang-dart
 
-[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-dart/src/branch/master/CHANGELOG.md) ]
+This is Exercism's fork of
+[@codincod/codemirror-lang-dart](https://codeberg.org/reeven/codemirror-lang-dart),
+written by CodinCod. Exercism uses it in the Dart editor on
+[exercism.org](https://exercism.org). Our changes live on the `exercism` branch,
+and `master` follows upstream.
+
+The fork changes the completion. The grammar is upstream's.
+
+- Completion offers the names declared in the file that are in scope at the
+  cursor. That covers classes, mixins, enums and their values, extensions,
+  typedefs, functions, methods, getters and setters, fields, top-level and
+  local variables, parameters, type parameters, import prefixes, and the
+  variables bound by `for`, `catch` and patterns. A local variable is offered
+  only after its declaration.
+- Completion offers snippets for `main`, functions, classes, mixins, enums,
+  extensions, typedefs, getters, `if`, `if case`, the `for` loops, `while`,
+  `do`, both kinds of `switch`, `try`, `throw` and `import`.
+- After a dot, completion offers the common members of the core types, and
+  nothing else. It offers nothing inside strings and comments, but it does
+  work inside a `${}` interpolation.
+
+The rest of this README is upstream's.
 
 This package implements Dart language support for the
 [CodeMirror](https://codemirror.net/) code editor, using a
@@ -24,7 +45,7 @@ This code is released under an
 
 ```javascript
 import {EditorView, basicSetup} from "codemirror"
-import {dart} from "@codincod/codemirror-lang-dart"
+import {dart} from "@exercism/codemirror-lang-dart"
 
 const view = new EditorView({
   parent: document.body,

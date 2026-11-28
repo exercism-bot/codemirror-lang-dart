@@ -8,7 +8,7 @@ import {
   delimitedIndent
 } from "@codemirror/language"
 import {styleTags, tags as t} from "@lezer/highlight"
-import {completeFromList, CompletionSource} from "@codemirror/autocomplete"
+import {dartCompletion} from "./complete"
 
 const braced =
   "Block ClassBody EnumBody SwitchArms SetOrMapLiteral " +
@@ -148,58 +148,13 @@ export const dartLanguage = LRLanguage.define({
   }
 })
 
-const keywords = (
-  "abstract as assert async await base break case catch class const continue " +
-  "covariant default deferred do dynamic else enum export extends extension " +
-  "external factory false final finally for get hide if implements import in " +
-  "interface is late library mixin new null on operator part required rethrow " +
-  "return sealed set show static super switch sync this throw true try typedef " +
-  "var void when while with yield"
-)
-  .split(" ")
-  .map(label => ({label, type: "keyword"}))
-
-// The corner of the core libraries somebody reaches for without looking it up,
-// which is the half worth proposing.
-const types = [
-  "Object", "Never", "Null", "bool", "int", "double", "num", "String",
-  "Runes", "Symbol", "List", "Set", "Map", "MapEntry", "Iterable", "Iterator",
-  "Record", "Function", "Future", "Stream", "FutureOr", "Completer", "Timer",
-  "Duration", "DateTime", "StringBuffer", "RegExp", "Match", "Uri", "Comparable",
-  "Comparator", "Exception", "Error", "StateError", "ArgumentError",
-  "RangeError", "FormatException", "UnimplementedError",
-  "UnsupportedError", "StackTrace", "Type", "Expando", "Enum", "BigInt"
-].map(label => ({label, type: "type"}))
-
-const functions = [
-  "print", "identical", "identityHashCode", "toString", "hashCode", "runtimeType",
-  "noSuchMethod", "length", "isEmpty", "isNotEmpty", "first", "last", "single",
-  "map", "where", "expand", "fold", "reduce", "forEach", "any", "every",
-  "contains", "elementAt", "take", "takeWhile", "skip", "skipWhile", "toList",
-  "toSet", "join", "cast", "whereType", "followedBy", "firstWhere",
-  "lastWhere", "singleWhere", "indexOf", "sublist", "add", "addAll", "insert",
-  "remove", "removeAt", "removeWhere", "clear", "sort", "shuffle", "reversed",
-  "keys", "values", "entries", "containsKey", "containsValue", "putIfAbsent",
-  "update", "then", "catchError", "whenComplete", "wait", "delayed", "value",
-  "listen", "asyncMap", "substring", "split", "replaceAll", "replaceFirst",
-  "trim", "toLowerCase", "toUpperCase", "startsWith", "endsWith", "padLeft",
-  "padRight", "codeUnitAt", "parse", "tryParse", "abs", "round", "floor",
-  "ceil", "clamp", "toInt", "toDouble", "toStringAsFixed"
-].map(label => ({label, type: "function"}))
-
-/// Autocompletion for Dart's keywords and the parts of the core libraries that
-/// are reached for often enough to be worth proposing.
-export const dartCompletion: CompletionSource = completeFromList([
-  ...keywords,
-  ...types,
-  ...functions
-])
-
-/// Dart language support, with completion for keywords and the core libraries.
+/// Dart language support, with completion for keywords, snippets, the core
+/// libraries and the names declared in the file.
 export function dart() {
   return new LanguageSupport(dartLanguage, [
     dartLanguage.data.of({autocomplete: dartCompletion})
   ])
 }
 
-export {parser}
+export {parser, dartCompletion}
+export {localCompletions, snippets} from "./complete"

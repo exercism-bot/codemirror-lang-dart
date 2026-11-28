@@ -1,0 +1,35 @@
+# A method with a local function, from the track's raindrops example
+
+class Raindrops {
+  String convert(int i) {
+    bool isDiv(int divisor) {
+      return i % divisor == 0;
+    }
+
+    String out = "";
+    if (isDiv(3)) {
+      out += "Pling";
+    }
+    return out;
+  }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class,Definition,ClassBody("{",FunctionDeclaration(TypeName,Definition,ParameterList("(",Parameter(TypeName,Definition),")"),Block("{",LocalFunction(TypeName,Definition,ParameterList("(",Parameter(TypeName,Definition),")"),Block("{",ReturnStatement(return,BinaryExpression(BinaryExpression(Identifier,ArithOp("%"),Identifier),CompareOp("=="),IntegerLiteral),";"),"}")),LocalDeclaration(TypeName,VariableDeclarator(Definition,"=",String(DqStart,DqEnd)),";"),IfStatement(if,"(",Invocation(Identifier,ArgumentList("(",Argument(IntegerLiteral),")")),")",Block("{",ExpressionStatement(AssignmentExpression(Identifier,AssignOp,String(DqStart,DqContent,DqEnd)),";"),"}")),ReturnStatement(return,Identifier,";"),"}")),"}")))
+
+# A method with an early return, from the track's leap example
+
+class Leap {
+  bool leapYear(int year) {
+    if (year % 4 != 0) {
+      return false;
+    }
+
+    return year % 100 != 0 || year % 400 == 0;
+  }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class,Definition,ClassBody("{",FunctionDeclaration(TypeName,Definition,ParameterList("(",Parameter(TypeName,Definition),")"),Block("{",IfStatement(if,"(",BinaryExpression(BinaryExpression(Identifier,ArithOp("%"),IntegerLiteral),CompareOp("!="),IntegerLiteral),")",Block("{",ReturnStatement(return,Boolean(Boolean),";"),"}")),ReturnStatement(return,BinaryExpression(BinaryExpression(BinaryExpression(Identifier,ArithOp("%"),IntegerLiteral),CompareOp("!="),IntegerLiteral),LogicOp("||"),BinaryExpression(BinaryExpression(Identifier,ArithOp("%"),IntegerLiteral),CompareOp("=="),IntegerLiteral)),";"),"}")),"}")))
