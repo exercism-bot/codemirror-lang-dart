@@ -3,8 +3,7 @@
 This is Exercism's fork of
 [@codincod/codemirror-lang-dart](https://codeberg.org/reeven/codemirror-lang-dart),
 written by CodinCod. Exercism uses it in the Dart editor on
-[exercism.org](https://exercism.org). Our changes live on the `exercism` branch,
-and `master` follows upstream.
+[exercism.org](https://exercism.org). Our changes are on the `main` branch.
 
 The fork changes the completion. The grammar is upstream's.
 
@@ -12,14 +11,14 @@ The fork changes the completion. The grammar is upstream's.
   cursor. That covers classes, mixins, enums and their values, extensions,
   typedefs, functions, methods, getters and setters, fields, top-level and
   local variables, parameters, type parameters, import prefixes, and the
-  variables bound by `for`, `catch` and patterns. A local variable is offered
-  only after its declaration.
+  variables bound by `for`, `catch` and patterns. Completion offers a local
+  variable after its declaration.
 - Completion offers snippets for `main`, functions, classes, mixins, enums,
   extensions, typedefs, getters, `if`, `if case`, the `for` loops, `while`,
   `do`, both kinds of `switch`, `try`, `throw` and `import`.
 - After a dot, completion offers the common members of the core types, and
-  nothing else. It offers nothing inside strings and comments, but it does
-  work inside a `${}` interpolation.
+  nothing else. Completion is switched off inside strings and comments, except
+  inside a `${}` interpolation.
 
 The rest of this README is upstream's.
 
